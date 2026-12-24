@@ -33,7 +33,7 @@ main { position: fixed; inset: 0; }
 }
 h1 { font-size: 1.125rem; font-weight: 700; line-height: 1.15; letter-spacing: -0.01em; white-space: nowrap; }
 .top__end { display: flex; justify-content: flex-end; gap: 8px; }
-.top svg, .rail svg, .panel svg, .walk svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.top svg, .rail svg, .panel svg, .walk svg, .zoom svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .views, .seg { display: flex; gap: 2px; padding: 4px; border-radius: 999px; background: var(--mist); }
 .views button, .seg button { min-height: 40px; padding: 0 18px; border-radius: 999px; font-weight: 600; transition: background-color .2s var(--ease); }
 .views button:hover, .seg button:hover { background: var(--mist-2); }
@@ -87,6 +87,18 @@ h1 { font-size: 1.125rem; font-weight: 700; line-height: 1.15; letter-spacing: -
 .walk button:hover { background: var(--mist-2); }
 .walk button:active { background: var(--sand); }
 
+.zoom { position: absolute; z-index: 3; right: 20px; bottom: 20px; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 999px; background: var(--paper); box-shadow: var(--card); }
+[data-view="inside"] .zoom { display: none; }
+.zoom button { min-width: 44px; height: 44px; display: grid; place-items: center; border-radius: 999px; font-weight: 600; }
+.zoom button:hover { background: var(--mist); }
+.zoom #fit { padding: 0 14px; }
+.zoom .keys { display: flex; align-items: center; gap: 3px; padding: 0 10px 0 12px; font-size: 0.8125rem; font-weight: 600; white-space: nowrap; }
+kbd { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: var(--mist-2); font: inherit; font-size: 0.75rem; }
+.zoom kbd:last-of-type { margin-right: 4px; }
+.moves { padding-top: 6px; font-size: 0.8125rem; line-height: 1.4; }
+.moves dt { font-weight: 700; } .moves dd { margin: 0 0 8px; color: var(--ink-2); }
+#stage.hand { cursor: grab; } #stage.hand:active { cursor: grabbing; }
+
 .panel {
   position: absolute; z-index: 3; left: 84px; top: 60px; bottom: 0; width: 312px; overflow: auto; padding: 0 16px 20px;
   background: var(--paper); border-right: 1px solid var(--line); scrollbar-width: thin; scrollbar-color: #c9ccc9 transparent;
@@ -112,6 +124,11 @@ summary:focus-visible { outline-offset: -4px; }
 .row input:focus-visible { border-radius: 999px; }
 fieldset { border: 0; padding: 0; min-width: 0; }
 legend { padding: 0; font-weight: 700; }
+
+/* One design for both rooms, or one each */
+#roomPick { margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+#roomPick .row { font-weight: 600; }
+#rooms { position: static; margin: 4px 0; box-shadow: none; }
 
 /* Styles and saved mixes */
 #styles { display: grid; gap: 8px; }
@@ -215,7 +232,9 @@ li::marker { color: var(--sand-ink); }
   .foot { grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 8px 10px; }
   .foot button { padding: 0 4px; font-size: 0.8125rem; line-height: 1.15; }
   .walk { right: 10px; bottom: calc(76px + env(safe-area-inset-bottom)); }
-  .menu .walk { display: none; }
+  .zoom { right: 10px; bottom: calc(76px + env(safe-area-inset-bottom)); }
+  .zoom .keys { display: none; }
+  .menu .walk, .menu .zoom { display: none; }
   #toast { bottom: auto; top: 68px; border-radius: 20px; }
   #labels span, #labels span.size { font-size: 0.75rem; padding: 1px 6px; }
 }

@@ -11,7 +11,7 @@
 </head>
 <body data-view="overview">
 <main>
-  <canvas id="stage" tabindex="0" aria-label="3D model of the floor: a furnished bedroom, 16 feet 6 inches by 17 feet 4 inches, with two queen beds, a slim cupboard by the entrance and a bathroom behind it, the same room mirrored on its right and a 12 foot veranda in front. Arrow keys turn the model, plus and minus zoom."></canvas>
+  <canvas id="stage" tabindex="0" aria-label="3D model of the floor: a furnished bedroom, 16 feet 6 inches by 17 feet 4 inches, with two queen beds, a slim cupboard by the entrance and a bathroom behind it, the same room mirrored on its right and a 12 foot veranda in front. Arrow keys turn the model, W A S D move the view, plus and minus zoom, and 0 fits the whole floor."></canvas>
   <svg id="ruler" aria-hidden="true"></svg>
   <div id="labels" aria-hidden="true"></div>
   <div id="rulerTags" aria-hidden="true"></div>
@@ -41,6 +41,14 @@
 
   <section class="panel" id="panel" aria-labelledby="panelTitle">
     <div class="panel__head"><h2 id="panelTitle">Styles</h2><button type="button" id="closePanel" aria-label="Close menu"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+
+    <div id="roomPick">
+      <label class="row"><span>Same design in both rooms</span><input type="checkbox" id="linked" checked></label>
+      <div class="seg" id="rooms" role="group" aria-label="Room to change" hidden>
+        <button type="button" data-room="0">Left room</button>
+        <button type="button" data-room="1">Right room</button>
+      </div>
+    </div>
 
     <div class="tab" data-panel="styles">
       <fieldset><legend class="sr">Ready-made styles</legend><div id="styles"></div></fieldset>
@@ -81,18 +89,24 @@
       <label class="row"><span>Open all doors</span><input type="checkbox" id="door"></label>
       <label class="row"><span>Person for scale</span><input type="checkbox" id="person"></label>
       <label class="row"><span>Highlight assumed walls</span><input type="checkbox" id="guess"></label>
-      <h3>Mouse</h3>
+      <h3>Moving around</h3>
       <label class="row"><span>Invert mouse drag</span><input type="checkbox" id="invert" checked></label>
+      <dl class="moves">
+        <dt>Zoom to a spot</dt><dd>Scroll over it, or pinch</dd>
+        <dt>Move the view</dt><dd>W A S D, hold Space and drag, or right-drag. On a phone, drag with two fingers</dd>
+        <dt>Turn the model</dt><dd>Drag, or arrow keys</dd>
+        <dt>See the whole floor</dt><dd>Fit, or press 0</dd>
+      </dl>
     </div>
 
     <div class="tab" data-panel="lists" hidden>
       <details class="more" open>
-        <summary>Furniture sizes, per room</summary>
+        <summary id="sizeHead">Furniture sizes, per room</summary>
         <ul class="legend" id="sizeList"></ul>
         <p class="note">Overall sizes. Each queen mattress is 6′6″ × 5′.</p>
       </details>
       <details class="more">
-        <summary>Lights, per room</summary>
+        <summary id="lightHead">Lights, per room</summary>
         <ul class="legend" id="legend"></ul>
       </details>
       <details class="more">
@@ -116,6 +130,12 @@
     <button type="button" data-walk="l" aria-label="Step left"><svg viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
     <button type="button" data-walk="b" aria-label="Walk back"><svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button>
     <button type="button" data-walk="r" aria-label="Step right"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+  </div>
+  <div class="zoom" role="group" aria-label="Zoom">
+    <span class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to move</span>
+    <button type="button" id="zoomOut" aria-label="Zoom out"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
+    <button type="button" id="zoomIn" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button>
+    <button type="button" id="fit">Fit</button>
   </div>
   <p id="toast" role="status"></p>
 </main>

@@ -23,15 +23,19 @@
   /* Not on the sketch */
   const T = inch(4.5), TB = 0.5, DOOR_H = 7, EYE = 5.4;
 
+  let room = 0;   // the room being built or edited: 0 left, 1 right
   const state = { view: "overview", height: H, dims: false, sizes: false, open: false, furniture: true, person: false, guess: false,
-    evening: false, points: false, invert: true, side: 0, mix: readMix() };
-  /* The mix is kept in the address, so a reload or a copied link brings it back */
-  function readMix() {
-    const mix = { ...STYLES[1] };
-    delete mix.name;
-    for (const [k, v] of new URLSearchParams(location.hash.slice(1))) if (PARTS[k] && PARTS[k].options[v]) mix[k] = v;
-    return mix;
+    evening: false, points: false, invert: true, side: 0, edit: 0, ...readRooms(), get mix() { return state.rooms[room]; } };
+  /* The mixes are kept in the address, so a reload or a copied link brings them back.
+     The right room is written out, with "r." before each name, only when the rooms are separate. */
+  function readRooms() {
+    const { name, ...left } = STYLES[1], right = {}, all = new URLSearchParams(location.hash.slice(1));
+    const take = (into, k, v) => { if (PARTS[k] && PARTS[k].options[v]) into[k] = v; };
+    for (const [k, v] of all) if (k.startsWith("r.")) take(right, k.slice(2), v); else take(left, k, v);
+    return { rooms: [left, { ...left, ...right }], linked: !Object.keys(right).length };
   }
+  const alike = (a, b) => Object.keys(PARTS).every((k) => a[k] === b[k]);
+  const SIDES = ["Left room", "Right room"];
   const pick = (part) => PARTS[part].options[state.mix[part]];
   const flush = () => state.mix.pillars === "flush";
   const innerX = () => (flush() ? COL : 0.69);   // room-side face of the outer wall
@@ -51,6 +55,8 @@
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = !calm.matches;
   controls.dampingFactor = 0.09;
+  controls.zoomToCursor = true;
+  controls.mouseButtons.MIDDLE = THREE.MOUSE.PAN;
 
   const sky = new THREE.HemisphereLight("#ffffff", "#cfc6b6", 1.9);
   scene.add(sky);
@@ -177,7 +183,7 @@
   });
   hills.repeat.set(1, 1);
   const mat = (color, more) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...more });
-  const MAT = {
+  let MAT = {
     wall: mat("#f1ede5"), bath: mat("#b8917a"), column: mat("#a3a7a2"), slab: mat("#b9bdb8"),
     wood: mat("#ffffff", { map: wood, roughness: 0.6 }),
     tile: mat("#ffffff", { map: grid(1, "#dfe5e4", "#b7c1bf"), roughness: 0.4 }),
@@ -210,6 +216,11 @@
     art: mat("#ffffff", { map: hills }),
   };
   Object.keys(MAT).forEach((k) => { MAT[k].name = k; });
+  /* Everything that follows the chosen colours exists once per room; the rest is shared */
+  const DRESSED = ["paint", "bathPaint", "pillar", "cloth", "rugEdge", "wool", "chair", "rug", "curtain", "oak", "walnut", "door", "doorPanel", "metal", "fibre", "panel"];
+  const SETS = [MAT, { ...MAT }];
+  for (const k of DRESSED) { SETS[1][k] = MAT[k].clone(); SETS[1][k].name = k + " right"; }
+  function enter(n) { room = n; MAT = SETS[n]; }
 
   const root = new THREE.Group();
   root.name = "Lakshya room plan";
@@ -268,9 +279,9 @@
     gen.dispose();
     return t;
   })();
-  for (const k of ["metal", "walnut", "oak", "fibre", "panel", "mirror", "mirror2"]) { MAT[k].envMap = envMap; MAT[k].envMapIntensity = 0; }
+  for (const k of ["metal", "walnut", "oak", "fibre", "panel", "mirror", "mirror2"]) for (const set of SETS) { set[k].envMap = envMap; set[k].envMapIntensity = 0; }
 
-  /* Paints the shared materials with the chosen colours */
+  /* Paints the materials of the current room with its chosen colours */
   function dress() {
     const f = pick("fabric"), t = pick("finish"), a = pick("accentColor"), paint = (k, c) => MAT[k].color.set(c);
     paint("paint", pick("wall").color); paint("bathPaint", pick("bath").color);
@@ -337,22 +348,22 @@
     shell.name = "Building";
     root.add(shell);
     solids = []; gates = []; tall = []; sliders = []; leaves = []; under = []; pieces = []; targets = []; mirrored = false;
-    dress();
+    for (const n of [0, 1]) { enter(n); dress(); }
+    enter(0);
     // The plan view cuts the walls at 4 feet, as an architect's plan does
     const h = state.view === "plan" ? 4 : state.height;
     const mid = W / 2, building = shell;
-    const F = { wall: MAT.paint, column: MAT.pillar, bath: MAT.bathPaint, wood: MAT[pick("floor").material] };
 
     under.push(box(shell, "Floor slab", 0, W, -0.6, 0, -LEDGE, D, MAT.slab));
-    for (const z of [Z1, Z2]) structure("Middle pillar", mid - COL / 2, mid + COL / 2, h, z, z + COL, F.column);
-    for (const [a, b] of SPANS) structure("Partition", mid - T / 2, mid + T / 2, h, a, b, F.wall);
+    for (const z of [Z1, Z2]) shared("Middle pillar", COL / 2, h, z, z + COL, "pillar");
+    for (const [a, b] of SPANS) shared("Partition", T / 2, h, a, b, "paint");
 
     ceiling = new THREE.Group();
     ceiling.name = "Ceiling";
     shell.add(ceiling);
     mark(box(ceiling, "Ceiling", 0, W, h, h + 0.4, -LEDGE, FRONT, MAT.ceiling), "Ceiling").castShadow = false;   // keeps daylight in the walk-through
 
-    // The right room is the left one mirrored about the partition
+    // The right room is the left one mirrored about the partition, each with its own mix
     for (const flip of [false, true]) {
       const unit = new THREE.Group(), lists = [solids, gates, tall], from = lists.map((l) => l.length);
       unit.name = flip ? "Right room" : "Left room";
@@ -360,7 +371,8 @@
       building.add(unit);
       shell = unit;
       mirrored = flip;
-      buildRoom(h, F);
+      enter(flip ? 1 : 0);
+      buildRoom(h, { wall: MAT.paint, column: MAT.pillar, bath: MAT.bathPaint, wood: MAT[pick("floor").material] });
       buildVeranda(h);
       settle(unit);
       shell = building;
@@ -369,10 +381,12 @@
     root.updateMatrixWorld(true);
     applySlide();
     for (const [l, flip] of sitLights) {
+      enter(flip ? 1 : 0);
       const at = spots().sit || [5, 20.8];
       l.position.set((flip ? W - at[0] : at[0]) * M, 5.2 * M, at[1] * M);
     }
     listPieces();
+    enter(state.edit);
     if (state.person) addPerson();
     ceiling.visible = state.view === "inside";
     // The ruler looks through glass and ignores wires, bulbs and curtains
@@ -412,7 +426,7 @@
           parts.push({ min: one.min.toArray(), max: one.max.toArray(), round });
         });
         g.userData.t = target(g.name, b.min.toArray(), b.max.toArray(), parts);
-        if (!mirrored) pieces.push({ name: g.name, min: b.min.clone(), max: b.max.clone() });
+        pieces.push({ room, name: g.name, min: b.min.clone(), max: b.max.clone() });
         if (g.userData.solid) solids.push([b.min.x, b.max.x, b.min.z, b.max.z]);
       }
       // One mesh per material in each piece keeps the scene quick on phones
@@ -456,6 +470,13 @@
   function structure(name, x0, x1, h, z0, z1, material) {
     tall.push([x0, x1, z0, z1]);
     return mark(box(shell, name, x0, x1, 0, h, z0, z1, material, true), name);
+  }
+
+  /* A wall between the rooms: one thing to measure, in two halves so each side takes its own room's paint */
+  function shared(name, half, h, z0, z1, key) {
+    const mid = W / 2, t = target(name, [mid - half, 0, z0], [mid + half, h, z1]);
+    tall.push([mid - half, mid + half, z0, z1]);
+    for (const n of [0, 1]) box(shell, name, mid - half * (1 - n), mid + half * n, 0, h, z0, z1, SETS[n][key], true).userData.t = t;
   }
 
   /* One room, in left-room coordinates */
@@ -1229,6 +1250,14 @@
     $("labels").append(el);
     return { ...d, el };
   });
+  // While the rooms are separate, these show which one the menu is changing
+  const sideTags = SIDES.map((t, side) => {
+    const el = document.createElement("span");
+    el.textContent = t;
+    $("labels").append(el);
+    return { side, x: side ? 27 : 9, z: 0, el };
+  });
+  const choosing = () => !$("panel").hidden && !$("roomPick").hidden;
   const v = new THREE.Vector3();
   let bulbs = [], sizes = [];
   const outlines = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: "#1c1d1b" }));
@@ -1254,6 +1283,7 @@
     return li;
   }
   /* Tags and lists for the furniture and lights now in the room */
+  let listed = "";
   function listPieces() {
     for (const d of [...bulbs, ...sizes]) d.el.remove();
     const tag = (cls, text, more) => {
@@ -1263,19 +1293,26 @@
       $("labels").append(el);
       return el;
     };
-    const LIGHTS = lightList();
-    bulbs = LIGHTS.flatMap(([letter, , , , at]) => at.map(([x, y, z]) => ({ x, y, z, el: tag("bulb", letter), kind: "bulb" })));
+    // Rooms that match share one set of tags, shown on the left or in the room you stand in; otherwise each has its own
+    const same = alike(...state.rooms), shown = same ? [0] : [0, 1], side = (n) => (same ? {} : { room: n });
+    const acrossX = (n, x) => (n ? W - x : x);
+    bulbs = shown.flatMap((n) => { enter(n); return lightList().flatMap(([letter, , , , at]) => at.map(([x, y, z]) => ({ ...side(n), x: acrossX(n, x), y, z, el: tag("bulb", letter), kind: "bulb" }))); });
+    enter(state.edit);
+    const LIGHTS = lightList(), whose = same ? "per room" : SIDES[room].toLowerCase();
+    $("sizeHead").textContent = `Furniture sizes, ${whose}`; $("lightHead").textContent = `Lights, ${whose}`;
     $("legend").replaceChildren(...LIGHTS.map(([l, name, warmth, count]) => row(l, name, `${count}, ${warmth}`)));
-    sizes = [...pieces].sort((a, b) => rank(a) - rank(b)).map((p) => ({
-      x: (p.min.x + p.max.x) / 2, y: p.max.y + 0.15, z: (p.min.z + p.max.z) / 2, kind: "size", el: tag("size", p.name, bySize(p)) }));
-    // The plan view trims tall pieces, so the list is refreshed only from full-height builds
-    if (state.view !== "plan") {
+    sizes = pieces.filter((p) => shown.includes(p.room)).sort((a, b) => rank(a) - rank(b)).map((p) => ({
+      ...side(p.room), x: acrossX(p.room, (p.min.x + p.max.x) / 2), y: p.max.y + 0.15, z: (p.min.z + p.max.z) / 2, kind: "size", el: tag("size", p.name, bySize(p)) }));
+    // The plan view trims tall pieces, so there the list is refreshed only when it is for another room or mix
+    const now = room + JSON.stringify(state.mix) + state.furniture;
+    if (state.view !== "plan" || listed !== now) {
+      listed = now;
       const lots = new Map();
-      for (const p of pieces) { const k = p.name + "|" + bySize(p); lots.set(k, (lots.get(k) || 0) + 1); }
+      for (const p of pieces) if (p.room === room) { const k = p.name + "|" + bySize(p); lots.set(k, (lots.get(k) || 0) + 1); }
       $("sizeList").replaceChildren(...[...lots].map(([k, n]) => row(n, ...k.split("|"))));
     }
     const e = [];
-    for (const { min: a, max: b } of pieces) for (const f of [false, true]) {
+    for (const { min: a, max: b, room: f } of pieces) {
       const x = f ? [W - a.x, W - b.x] : [a.x, b.x], y = [Math.max(a.y, 0.03), b.y], z = [a.z, b.z];
       for (const i of [0, 1]) for (const j of [0, 1]) e.push(x[0], y[i], z[j], x[1], y[i], z[j], x[i], y[0], z[j], x[i], y[1], z[j], x[i], y[j], z[0], x[i], y[j], z[1]);
     }
@@ -1306,11 +1343,13 @@
       if ($("other").textContent !== label) $("other").textContent = label;
     }
     const high = state.view === "plan" ? 4 : H;
-    for (const d of [...tags, ...bulbs, ...sizes]) {
-      const x0 = d.kind && flip ? W - d.x : d.x;
-      let hide = d.kind ? !(d.kind === "bulb" ? state.points : state.sizes) || (inside && walled(x0, d.z)) : !showDims();
+    for (const d of [...sideTags, ...tags, ...bulbs, ...sizes]) {
+      if (d.side !== undefined) d.y = high + 1.2;
+      const x0 = d.kind && d.room === undefined && flip ? W - d.x : d.x;
+      let hide = d.kind ? !(d.kind === "bulb" ? state.points : state.sizes) || (inside && (walled(x0, d.z) || (d.room !== undefined && d.room !== Number(flip)))) : !showDims();
+      if (d.side !== undefined) hide = inside || state.linked || !choosing();
       if (!hide) {
-        v.set(x0 * M, d.kind ? Math.min(d.y, high) * M : 0.03, d.z * M).project(camera);
+        v.set(x0 * M, d.side !== undefined ? d.y * M : d.kind ? Math.min(d.y, high) * M : 0.03, d.z * M).project(camera);
         d.w = d.w || d.el.offsetWidth; d.h = d.h || d.el.offsetHeight;
         const cx = (v.x + 1) / 2 * innerWidth - d.w / 2, cy = (1 - v.y) / 2 * innerHeight - d.h / 2;
         // A label that would cover another one shifts a little, or steps aside until there is room
@@ -1340,7 +1379,7 @@
     ground.visible = !night;
     MAT.glow.emissiveIntensity = night ? 1.4 : 0.9;
     MAT.strip.emissiveIntensity = night ? 1.5 : 0.6;
-    for (const k of ["metal", "walnut", "oak", "fibre", "panel", "mirror", "mirror2"]) MAT[k].envMapIntensity = (MAT[k].userData.env || 0) * (night ? 0.45 : 1);
+    for (const k of ["metal", "walnut", "oak", "fibre", "panel", "mirror", "mirror2"]) for (const set of SETS) set[k].envMapIntensity = (set[k].userData.env || 0) * (night ? 0.45 : 1);
     outlines.material.color.set(night ? "#f3f1ec" : "#1c1d1b"); lines.material.color.copy(outlines.material.color);
     document.body.classList.toggle("night", night);
     dirty = true;
@@ -1360,7 +1399,7 @@
     if (view === "inside") {
       const at = (x) => (state.side ? W - x : x) * M;
       const pos = new THREE.Vector3(at(9.2), EYE * M, 22.5 * M);
-      return { fov: innerWidth < innerHeight ? 78 : 62, pos, target: new THREE.Vector3(at(state.mix.layout === "stagger" ? 8.7 : 10.6), 3.5 * M, 10 * M).sub(pos).setLength(0.05).add(pos) };
+      return { fov: innerWidth < innerHeight ? 78 : 62, pos, target: new THREE.Vector3(at(state.rooms[state.side].layout === "stagger" ? 8.7 : 10.6), 3.5 * M, 10 * M).sub(pos).setLength(0.05).add(pos) };
     }
     const cam = new THREE.PerspectiveCamera(view === "plan" ? 18 : 30, innerWidth / innerHeight, 0.1, 500);
     const dir = new THREE.Vector3(...DIR[view]).normalize(), i = insets(true);
@@ -1383,15 +1422,81 @@
   }
   function lens() {
     camera.aspect = innerWidth / innerHeight;
-    camera.near = state.view === "inside" ? 0.05 : 0.6;   // finer depth from far away, so rugs do not flicker against the floor
+    camera.near = state.view === "inside" ? 0.05 : 0.3;   // finer depth from far away, so rugs do not flicker against the floor
     // Centre the subject in the space the panel leaves free
     const i = insets();
     camera.setViewOffset(innerWidth, innerHeight, (i.r - i.l) / 2, state.view === "inside" && !small() ? 0 : (i.b - i.t) / 2, innerWidth, innerHeight);
     camera.updateProjectionMatrix();
   }
   let tween = null;
+
+  /* Moving around the outside views, like a canvas */
+  const CLOSEST = 0.9, probe = new THREE.Raycaster();
+  /* Puts the focus as deep as whatever is under the pointer, without changing the picture,
+     so zooming, moving and turning all work around that spot instead of the middle of the floor */
+  function anchor(x, y) {
+    if (state.view === "inside" || tween) return;
+    camera.updateMatrixWorld();
+    probe.setFromCamera(new THREE.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), camera);
+    const hit = probe.intersectObjects(rayable, false)[0];
+    const at = hit ? hit.point : probe.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
+    // Over empty space beyond the canvas there is nothing to aim for, so the focus stays as deep as it was
+    const out = 14 * M;
+    if (!at || at.x < -out || at.x > W * M + out || at.z < -out || at.z > D * M + out) return;
+    const dir = camera.getWorldDirection(new THREE.Vector3()), deep = at.sub(camera.position).dot(dir);
+    controls.target.copy(camera.position).addScaledVector(dir, Math.min(Math.max(deep, CLOSEST), controls.maxDistance));
+  }
+  const middle = () => { const i = insets(); return [(innerWidth + i.l - i.r) / 2, (innerHeight + i.t - i.b) / 2]; };
+  function zoomBy(k) {
+    if (tween || state.view === "inside") return;
+    anchor(...middle());
+    const off = camera.position.clone().sub(controls.target);
+    off.setLength(Math.min(Math.max(off.length() * k, CLOSEST), controls.maxDistance));
+    camera.position.copy(controls.target).add(off);
+    dirty = true;
+  }
+  function shift(v3) { camera.position.add(v3); controls.target.add(v3); dirty = true; }
+  function glide(dt) {
+    const f = (held.has("f") ? 1 : 0) - (held.has("b") ? 1 : 0), s = (held.has("r") ? 1 : 0) - (held.has("l") ? 1 : 0);
+    if (!f && !s) return;
+    const dir = camera.getWorldDirection(new THREE.Vector3()), right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+    // Seen from above, W moves across the floor; seen from the front, it moves up
+    const up = dir.y > -0.4 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1).setY(0).normalize();
+    const tall = 2 * camera.position.distanceTo(controls.target) * Math.tan(camera.fov * Math.PI / 360);
+    shift(right.multiplyScalar(s).addScaledVector(up, f).setLength(tall * 0.75 * dt));
+  }
+  /* The canvas ends a little way past the building, so the rooms never leave the screen */
+  function confine() {
+    const dir = camera.getWorldDirection(new THREE.Vector3()), far = camera.position.distanceTo(controls.target);
+    const spare = Math.min(far * Math.tan(camera.fov * Math.PI / 360) * Math.min(1, camera.aspect) * 0.7, 14 * M);
+    const top = dir.y < -0.25, p = top ? camera.position.clone().addScaledVector(dir, (camera.position.y - 0.5) / -dir.y) : controls.target.clone();
+    const held2 = (n, lo, hi) => Math.min(Math.max(n, lo - spare), hi + spare) - n;
+    const move = new THREE.Vector3(held2(p.x, 0, W * M), top ? 0 : held2(p.y, Math.max(spare - 3 * M, 0), H * M), top ? held2(p.z, -LEDGE * M, D * M) : 0);
+    if (move.lengthSq() > 1e-8) shift(move);
+  }
+  const stage = $("stage"), fingers = new Set();
+  stage.addEventListener("wheel", (e) => anchor(e.clientX, e.clientY), { capture: true, passive: true });
+  stage.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "touch") fingers.add(e.pointerId);
+    if (e.button || fingers.size === 2 || controls.mouseButtons.LEFT === THREE.MOUSE.PAN) anchor(e.clientX, e.clientY);
+  }, true);
+  for (const n of ["pointerup", "pointercancel"]) addEventListener(n, (e) => fingers.delete(e.pointerId));
+  function hand(is) { controls.mouseButtons.LEFT = is ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE; stage.classList.toggle("hand", is); }
+  addEventListener("keydown", (e) => {
+    if (e.key !== " " || state.view === "inside" || e.target.matches("button, input, summary")) return;
+    e.preventDefault(); hand(true);
+  });
+  addEventListener("keyup", (e) => { if (e.key === " ") hand(false); });
+  addEventListener("blur", () => hand(false));
+  $("zoomIn").addEventListener("click", () => zoomBy(0.75));
+  $("zoomOut").addEventListener("click", () => zoomBy(1 / 0.75));
+  $("fit").addEventListener("click", () => go(state.view));
   function go(view, instant) {
     const from = state.view, rebuild = view !== from;
+    // Stops any spin or slide still running from the last drag
+    const was = [camera.position.clone(), controls.target.clone(), controls.enableDamping];
+    controls.enableDamping = false; controls.update(); controls.enableDamping = was[2];
+    camera.position.copy(was[0]); controls.target.copy(was[1]);
     state.view = view;
     document.body.dataset.view = view;
     document.querySelectorAll("[data-go]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.go === view)));
@@ -1400,8 +1505,10 @@
     const to = pose(view);
     controls.enableZoom = controls.enablePan = !inside;
     controls.rotateSpeed = (inside ? -0.35 : 0.8) * (state.invert ? -1 : 1);
-    controls.minDistance = inside ? 0 : 3;
-    controls.maxDistance = inside ? Infinity : 110;
+    controls.minDistance = inside ? 0 : CLOSEST;
+    controls.maxDistance = inside ? Infinity : to.pos.distanceTo(to.target) * 1.6;
+    controls.zoomToCursor = !inside;
+    held.clear();
     controls.maxPolarAngle = inside ? Math.PI * 0.85 : Math.PI * 0.495;
     controls.minPolarAngle = inside ? Math.PI * 0.15 : 0;
     if (rebuild) { build(); ruler.rebuilt(); }
@@ -1447,8 +1554,10 @@
   });
   const KEYS = { w: "f", s: "b", a: "l", d: "r", arrowup: "f", arrowdown: "b", arrowleft: "l", arrowright: "r" };
   addEventListener("keydown", (e) => {
-    if (e.target.matches("input, summary, [data-tab], [data-mode]") || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     const key = e.key.toLowerCase();
+    if ("wasd".includes(key) && state.view !== "inside") { held.add(KEYS[key]); pressed.add(KEYS[key]); return; }
+    if (!"wasd".includes(key) && e.target.matches("input, summary, [data-tab], [data-mode]")) return;
     if (state.view === "inside") {
       if (KEYS[key]) { held.add(KEYS[key]); e.preventDefault(); }
       return;
@@ -1456,7 +1565,8 @@
     const o = camera.position.clone().sub(controls.target), sp = new THREE.Spherical().setFromVector3(o);
     if (key === "arrowleft") sp.theta -= 0.1; else if (key === "arrowright") sp.theta += 0.1;
     else if (key === "arrowup") sp.phi -= 0.08; else if (key === "arrowdown") sp.phi += 0.08;
-    else if (key === "+" || key === "=") sp.radius *= 0.92; else if (key === "-") sp.radius *= 1.08;
+    else if (key === "+" || key === "=") { zoomBy(0.85); return; } else if (key === "-") { zoomBy(1 / 0.85); return; }
+    else if (key === "0") { go(state.view); return; }
     else return;
     e.preventDefault();
     if (tween) return;
@@ -1464,11 +1574,21 @@
     camera.position.copy(controls.target).add(o.setFromSpherical(sp));
     dirty = true;
   });
-  addEventListener("keyup", (e) => { const k = KEYS[e.key.toLowerCase()]; if (k) held.delete(k); });
-  addEventListener("blur", () => held.clear());
+  const pressed = new Set();
+  addEventListener("keyup", (e) => {
+    const k = KEYS[e.key.toLowerCase()];
+    if (!k) return;
+    pressed.delete(k);
+    // In the outside views a quick tap still moves a visible step
+    if (state.view === "inside") held.delete(k); else setTimeout(() => { if (!pressed.has(k)) held.delete(k); }, 130);
+  });
+  addEventListener("blur", () => { held.clear(); pressed.clear(); });
 
   /* Controls */
-  document.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => go(b.dataset.go)));
+  document.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", (e) => {
+    go(b.dataset.go);
+    if (e.detail) $("stage").focus({ preventScroll: true });   // after a mouse click, the keys move the model straight away
+  }));
   $("sizes").addEventListener("change", (e) => { state.sizes = e.target.checked; drawLabels(); dirty = true; });
   $("invert").addEventListener("change", (e) => { state.invert = e.target.checked; controls.rotateSpeed *= -1; });
   $("dims").addEventListener("change", (e) => { state.dims = e.target.checked; drawLabels(); dirty = true; });
@@ -1545,7 +1665,7 @@
   }
   showGroup();
 
-  const past = [], alike = (a, b) => Object.keys(PARTS).every((k) => a[k] === b[k]);
+  const past = [];
   function showMix() {
     const same = Object.keys(STYLES).find((id) => alike(STYLES[id], state.mix));
     document.querySelectorAll("[name=style]").forEach((n) => { n.checked = n.value === same; });
@@ -1558,18 +1678,53 @@
     $("parts").style.setProperty("--accent", pick("accentColor").color);
     $("parts").style.setProperty("--wall", pick("wall").color);
     $("undo").disabled = !past.length;
+    $("linked").checked = state.linked;
+    $("rooms").hidden = state.linked;
+    document.querySelectorAll("[data-room]").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.room) === state.edit)));
+    sideTags.forEach((d) => { d.el.className = d.side === state.edit ? "name" : ""; d.w = d.h = 0; });
     showMine();
   }
-  function setMix(change, back) {
+  function setMix(change) {
     const next = { ...state.mix, ...change };
     if (alike(next, state.mix)) return;
-    if (!back) { past.push({ ...state.mix }); if (past.length > 50) past.shift(); }
-    state.mix = next;
-    try { history.replaceState(null, "", "#" + new URLSearchParams(state.mix)); } catch (e) { /* the address is only a convenience */ }
+    remember();
+    state.rooms = state.rooms.map((m, n) => (state.linked || n === state.edit ? { ...next } : m));
+    changed();
+  }
+  const address = () => {
+    const [left, right] = state.rooms, all = new URLSearchParams(left);
+    if (!state.linked) for (const k of Object.keys(PARTS)) all.set("r." + k, right[k]);
+    return "#" + all;
+  };
+  function remember() { past.push({ rooms: state.rooms, linked: state.linked, edit: state.edit }); if (past.length > 50) past.shift(); }
+  function changed() {
+    try { history.replaceState(null, "", address()); } catch (e) { /* the address is only a convenience */ }
     build(); mood(); showMix();
     ruler.rebuilt(true);
   }
-  $("undo").addEventListener("click", () => { if (past.length) setMix(past.pop(), true); });
+  $("undo").addEventListener("click", () => { if (past.length) { Object.assign(state, past.pop()); changed(); } });
+
+  /* One design for both rooms, or one each */
+  function choose(n) {
+    state.edit = n;
+    enter(n);
+    listPieces(); drawLabels(); showMix();
+    dirty = true;
+  }
+  $("linked").addEventListener("change", (e) => {
+    const differ = !alike(...state.rooms), from = SIDES[state.edit].toLowerCase();
+    if (e.target.checked && differ) remember();
+    state.linked = e.target.checked;
+    if (state.linked) state.rooms = [0, 1].map(() => ({ ...state.mix }));
+    else if (state.view === "inside") state.edit = camera.position.x / M > W / 2 ? 1 : 0;
+    changed();
+    if (state.linked && differ) say(`Both rooms now match the ${from}. Undo, under Mix, brings the other design back.`);
+  });
+  document.querySelectorAll("[data-room]").forEach((b) => b.addEventListener("click", () => {
+    const n = Number(b.dataset.room);
+    choose(n);
+    if (state.view === "inside" && (camera.position.x / M > W / 2) !== !!n) { state.side = n; go("inside", true); }
+  }));
   $("shuffle").addEventListener("click", () => {
     const next = {};
     for (const [k, p] of Object.entries(PARTS)) {
@@ -1580,7 +1735,7 @@
     if (Object.keys(next).length) setMix(next); else say("Everything is locked. Unlock something first.");
   });
   $("copy").addEventListener("click", async () => {
-    try { await navigator.clipboard.writeText(location.href.split("#")[0] + "#" + new URLSearchParams(state.mix)); say("Link to this mix copied."); }
+    try { await navigator.clipboard.writeText(location.href.split("#")[0] + address()); say(state.linked ? "Link to this mix copied." : "Link to both rooms copied."); }
     catch (err) { say("Copying is blocked here. Copy the page address instead."); }
   });
 
@@ -1623,6 +1778,7 @@
     });
     if (tab) document.querySelectorAll("[data-panel]").forEach((p) => { p.hidden = p.dataset.panel !== tab; });
     $("panel").scrollTop = 0;
+    $("roomPick").hidden = tab === "measure" || tab === "show";
     ruler.on = tab === "measure";
     lens(); dirty = true;
   }
@@ -1635,6 +1791,7 @@
   $("points").addEventListener("change", (e) => { state.points = e.target.checked; build(); });
   $("other").addEventListener("click", () => {
     state.side = camera.position.x / M > W / 2 ? 0 : 1;
+    if (!state.linked) choose(state.side);
     go("inside", true);
   });
   $("furniture").addEventListener("change", (e) => { state.furniture = e.target.checked; build(); ruler.rebuilt(true); });
@@ -1671,11 +1828,11 @@
     renderer.setSize(innerWidth, innerHeight, false);
     if (state.view === "inside") { lens(); camera.fov = pose("inside").fov; camera.updateProjectionMatrix(); }
     else go(state.view, true);
-    [...tags, ...bulbs, ...sizes].forEach((d) => { d.w = d.h = 0; });
+    [...sideTags, ...tags, ...bulbs, ...sizes].forEach((d) => { d.w = d.h = 0; });
     dirty = true;
   }
   addEventListener("resize", resize);
-  if (document.fonts) document.fonts.ready.then(() => { tags.forEach((d) => { d.w = d.h = 0; }); dirty = true; });
+  if (document.fonts) document.fonts.ready.then(() => { [...sideTags, ...tags].forEach((d) => { d.w = d.h = 0; }); dirty = true; });
   controls.addEventListener("change", () => { dirty = true; });
 
   /* Draws only when something changed, to spare phone batteries */
@@ -1699,8 +1856,9 @@
       dirty = true;
       if (tween.t === 1) { tween = null; controls.enabled = true; }
     } else {
-      if (state.view === "inside") walk(dt);
+      if (state.view === "inside") walk(dt); else glide(dt);
       controls.update();
+      if (state.view !== "inside") confine();
     }
     const want = state.open ? 1 : 0;
     if (slide !== want) {
@@ -1709,7 +1867,7 @@
       dirty = true;
     }
     if (inked && !dirty) { inked = false; ruler.draw(); }
-    if (dirty) { dirty = inked = false; camera.updateMatrixWorld(); placeLabels(); ruler.draw(); if (state.mix.floor === "gloss") drawMirror(); renderer.render(scene, camera); }
+    if (dirty) { dirty = inked = false; camera.updateMatrixWorld(); placeLabels(); ruler.draw(); if (state.rooms.some((m) => m.floor === "gloss")) drawMirror(); renderer.render(scene, camera); }
     requestAnimationFrame(frame);
   }
   build();
