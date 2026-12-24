@@ -4,24 +4,111 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#eef0ee">
+<meta name="theme-color" content="#ffffff">
 <title>Room plan in 3D | Lakshya Homestay</title>
 <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="room.css">
 </head>
 <body data-view="overview">
 <main>
-  <h1>Room plan in 3D</h1>
-  <canvas id="stage" tabindex="0" aria-label="3D model of the floor: a furnished bedroom, 16 feet 6 inches by 17 feet 4 inches, with two queen beds, a bathroom behind it, the same room mirrored on its right and a 12 foot veranda in front. Arrow keys turn the model, plus and minus zoom."></canvas>
+  <canvas id="stage" tabindex="0" aria-label="3D model of the floor: a furnished bedroom, 16 feet 6 inches by 17 feet 4 inches, with two queen beds, a slim cupboard by the entrance and a bathroom behind it, the same room mirrored on its right and a 12 foot veranda in front. Arrow keys turn the model, plus and minus zoom."></canvas>
+  <svg id="ruler" aria-hidden="true"></svg>
   <div id="labels" aria-hidden="true"></div>
+  <div id="rulerTags" aria-hidden="true"></div>
   <p id="fail" role="alert" hidden>This browser could not start 3D graphics. Open the page in a current version of Chrome, Edge, Firefox or Safari with hardware acceleration on.</p>
 
-  <nav class="views" aria-label="View">
-    <button type="button" data-go="overview" aria-pressed="true">Overview</button>
-    <button type="button" data-go="plan" aria-pressed="false">Plan</button>
-    <button type="button" data-go="front" aria-pressed="false">Front</button>
-    <button type="button" data-go="inside" aria-pressed="false">Inside</button>
+  <header class="top">
+    <h1>Room plan in 3D</h1>
+    <nav class="views" aria-label="View">
+      <button type="button" data-go="overview" aria-pressed="true">Overview</button>
+      <button type="button" data-go="plan" aria-pressed="false">Plan</button>
+      <button type="button" data-go="front" aria-pressed="false">Front</button>
+      <button type="button" data-go="inside" aria-pressed="false">Inside</button>
+    </nav>
+    <div class="top__end">
+      <button type="button" class="icon" id="evening" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z"/></svg><span>Evening lights</span></button>
+      <button type="button" class="save">Download 3D file</button>
+    </div>
+  </header>
+
+  <nav class="rail" aria-label="Menus">
+    <button type="button" data-tab="styles" aria-controls="panel"><svg viewBox="0 0 24 24"><path d="M4 5h7v7H4zM13 5h7v4h-7zM13 11h7v8h-7zM4 14h7v5H4z"/></svg>Styles</button>
+    <button type="button" data-tab="mix" aria-controls="panel"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Mix</button>
+    <button type="button" data-tab="measure" aria-controls="panel"><svg viewBox="0 0 24 24"><path d="M3 15.500 15.500 3 21 8.500 8.500 21zM7 11.500l2 2M10 8.500l3 3M13 5.500l2 2"/></svg>Measure</button>
+    <button type="button" data-tab="show" aria-controls="panel"><svg viewBox="0 0 24 24"><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/></svg>Show</button>
+    <button type="button" data-tab="lists" aria-controls="panel"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.5M4 12h.5M4 18h.5"/></svg>Lists</button>
   </nav>
+
+  <section class="panel" id="panel" aria-labelledby="panelTitle">
+    <div class="panel__head"><h2 id="panelTitle">Styles</h2><button type="button" id="closePanel" aria-label="Close menu"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+
+    <div class="tab" data-panel="styles">
+      <fieldset><legend class="sr">Ready-made styles</legend><div id="styles"></div></fieldset>
+      <div id="mineBox"><h3>Your saved mixes</h3><p class="note" id="mineNone">None yet. Make one in Mix, then choose Save.</p><ul id="mine"></ul></div>
+    </div>
+
+    <div class="tab" data-panel="mix" hidden>
+      <p class="note" id="mixName"></p>
+      <div class="seg" id="groups" role="group" aria-label="Part of the room"></div>
+      <div id="parts"></div>
+      <div class="foot">
+        <button type="button" id="undo">Undo</button>
+        <button type="button" id="shuffle">Surprise me</button>
+        <button type="button" id="keep" class="gold">Save this mix</button>
+        <button type="button" id="copy">Copy link</button>
+      </div>
+    </div>
+
+    <div class="tab" data-panel="measure" hidden>
+      <div class="modes" id="modes" role="group" aria-label="What to measure">
+        <button type="button" data-mode="gap"><svg viewBox="0 0 24 24"><path d="M3 7h4v10H3zM17 7h4v10h-4zM9 12h6"/></svg><span><b>Gap between two objects</b>Pick one, then the other</span></button>
+        <button type="button" data-mode="size"><svg viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"/></svg><span><b>Size of an object</b>Pick any piece, wall or door</span></button>
+        <button type="button" data-mode="points"><svg viewBox="0 0 24 24"><path d="M6.500 17.500l11-11"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/></svg><span><b>Between two points</b>Snaps to corners, edges and middles</span></button>
+      </div>
+      <p class="hint" id="hint" role="status"></p>
+      <h3 id="measuresHead" hidden>Measurements</h3>
+      <ul id="measures"></ul>
+      <button type="button" class="plain" id="clear" hidden>Clear all</button>
+    </div>
+
+    <div class="tab" data-panel="show" hidden>
+      <h3>Sizes and labels</h3>
+      <label class="row"><span>Furniture sizes</span><input type="checkbox" id="sizes"></label>
+      <label class="row"><span>Room measurements</span><input type="checkbox" id="dims"></label>
+      <label class="row"><span>Light positions</span><input type="checkbox" id="points"></label>
+      <h3>In the model</h3>
+      <label class="row"><span>Furniture</span><input type="checkbox" id="furniture" checked></label>
+      <label class="row"><span>Open all doors</span><input type="checkbox" id="door"></label>
+      <label class="row"><span>Person for scale</span><input type="checkbox" id="person"></label>
+      <label class="row"><span>Highlight assumed walls</span><input type="checkbox" id="guess"></label>
+      <h3>Mouse</h3>
+      <label class="row"><span>Invert mouse drag</span><input type="checkbox" id="invert" checked></label>
+    </div>
+
+    <div class="tab" data-panel="lists" hidden>
+      <details class="more" open>
+        <summary>Furniture sizes, per room</summary>
+        <ul class="legend" id="sizeList"></ul>
+        <p class="note">Overall sizes. Each queen mattress is 6′6″ × 5′.</p>
+      </details>
+      <details class="more">
+        <summary>Lights, per room</summary>
+        <ul class="legend" id="legend"></ul>
+      </details>
+      <details class="more">
+        <summary>Not in the sketch</summary>
+        <ul>
+          <li>Door height, set to 7′</li>
+          <li>Slim cupboard, set to 4′ wide, 1′8″ deep and 7′6″ high</li>
+          <li>Back wall, and the walls beside the entrances</li>
+          <li>Glass split into four sliding panels</li>
+          <li>The right room’s glass and doors, mirrored from the left</li>
+          <li>Veranda railing, set to 3′6″ high</li>
+        </ul>
+      </details>
+      <button type="button" class="save only-small">Download 3D file</button>
+    </div>
+  </section>
 
   <div class="walk" role="group" aria-label="Walk">
     <button type="button" class="other" id="other">Go to right room</button>
@@ -30,54 +117,11 @@
     <button type="button" data-walk="b" aria-label="Walk back"><svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button>
     <button type="button" data-walk="r" aria-label="Step right"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
   </div>
-
-  <details class="panel" id="panel" open>
-    <summary>Model options</summary>
-    <div class="panel__body">
-      <fieldset class="styles"><legend>Style <span id="mixName"></span></legend><div id="styles"></div></fieldset>
-      <details class="more" id="mixer">
-        <summary>Mix and match</summary>
-        <div id="parts"></div>
-        <div class="pair">
-          <button type="button" id="shuffle">Surprise me</button>
-          <button type="button" id="copy">Copy link to this mix</button>
-        </div>
-      </details>
-      <label class="row"><span>Furniture sizes</span><input type="checkbox" id="sizes"></label>
-      <label class="row"><span>Room measurements</span><input type="checkbox" id="dims"></label>
-      <label class="row"><span>Evening, lights on</span><input type="checkbox" id="evening"></label>
-      <label class="row"><span>Light positions</span><input type="checkbox" id="points"></label>
-      <label class="row"><span>Open all doors</span><input type="checkbox" id="door"></label>
-      <label class="row"><span>Furniture</span><input type="checkbox" id="furniture" checked></label>
-      <label class="row"><span>Person for scale</span><input type="checkbox" id="person"></label>
-      <label class="row"><span>Invert mouse drag</span><input type="checkbox" id="invert" checked></label>
-      <label class="row"><span>Highlight assumed walls</span><input type="checkbox" id="guess"></label>
-      <details class="more">
-        <summary>Size list, per room</summary>
-        <ul class="legend" id="sizeList"></ul>
-        <p class="note">Overall sizes. Each queen mattress is 6′6″ × 5′.</p>
-      </details>
-      <details class="more">
-        <summary>Light list, per room</summary>
-        <ul class="legend" id="legend"></ul>
-      </details>
-      <details class="more">
-        <summary>Not in the sketch</summary>
-        <ul>
-          <li>Door height, set to 7′</li>
-          <li>Back wall, and the walls beside the entrances</li>
-          <li>Glass split into four sliding panels</li>
-          <li>The right room’s glass and doors, mirrored from the left</li>
-          <li>Veranda railing, set to 3′6″ high</li>
-        </ul>
-      </details>
-      <button type="button" class="save" id="save">Download 3D file (.glb)</button>
-      <p id="status" role="status"></p>
-    </div>
-  </details>
+  <p id="toast" role="status"></p>
 </main>
 <script src="vendor/three.bundle.js"></script>
 <script src="styles.js"></script>
+<script src="ruler.js"></script>
 <script src="room.js"></script>
 </body>
 </html>
